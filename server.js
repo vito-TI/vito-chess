@@ -5,7 +5,6 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import { Chess } from 'chess.js';
-import { bin as rawCloudflaredBin } from 'cloudflared';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -32,11 +31,11 @@ const PIECE_VALUES = {
 
 const PIECE_SORT_ORDER = { q: 1, r: 2, b: 3, n: 4, p: 5 };
 
-function resolveCloudflaredBin() {
-  if (rawCloudflaredBin.includes('app.asar.unpacked')) {
-    return rawCloudflaredBin;
+function resolveCloudflaredBin(rawPath) {
+  if (rawPath.includes('app.asar.unpacked')) {
+    return rawPath;
   }
-  return rawCloudflaredBin.replace('app.asar', 'app.asar.unpacked');
+  return rawPath.replace('app.asar', 'app.asar.unpacked');
 }
 
 function sanitizeName(raw, fallback = 'Jogador') {
@@ -294,68 +293,72 @@ export async function startVitoServer({ port = 0, host = '127.0.0.1' } = {}) {
       return tunnelStartPromise;
     }
 
-    tunnelStartPromise = new Promise((resolve, reject) => {
-      const binPath = resolveCloudflaredBin();
-      const child = spawn(
-        binPath,
-        ['tunnel', '--url', `http://127.0.0.1:${activePort}`, '--no-autoupdate'],
-        {
-          windowsHide: true,
-          stdio: ['ignore', 'pipe', 'pipe'],
-        }
-      );
+    tunnelStartPromise = (async () => {
+      const { bin: rawCloudflaredBin } = await import('cloudflared');
+      const binPath = resolveCloudflaredBin(rawCloudflaredBin);
 
-      tunnelProcess = child;
-      let settled = false;
-      let outputBuffer = '';
+      return new Promise((resolve, reject) => {
+        const child = spawn(
+          binPath,
+          ['tunnel', '--url', `http://127.0.0.1:${activePort}`, '--no-autoupdate'],
+          {
+            windowsHide: true,
+            stdio: ['ignore', 'pipe', 'pipe'],
+          }
+        );
 
-      const timeout = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          stopTunnel();
-          reject(new Error('Tempo esgotado ao abrir túnel seguro Cloudflare.'));
-        }
-      }, 25000);
+        tunnelProcess = child;
+        let settled = false;
+        let outputBuffer = '';
 
-      const handleChunk = (chunk) => {
-        if (settled) return;
-        outputBuffer += chunk.toString();
-        const match = outputBuffer.match(/https:\/\/([a-z0-9-]+)\.trycloudflare\.com/i);
-        if (match) {
-          settled = true;
-          clearTimeout(timeout);
-          tunnelSlug = match[1];
-          tunnelUrl = `https://${tunnelSlug}.trycloudflare.com`;
-          resolve({ ok: true, url: tunnelUrl, slug: tunnelSlug });
-        }
-      };
+        const timeout = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            stopTunnel();
+            reject(new Error('Tempo esgotado ao abrir túnel seguro Cloudflare.'));
+          }
+        }, 25000);
 
-      child.stdout.on('data', handleChunk);
-      child.stderr.on('data', handleChunk);
+        const handleChunk = (chunk) => {
+          if (settled) return;
+          outputBuffer += chunk.toString();
+          const match = outputBuffer.match(/https:\/\/([a-z0-9-]+)\.trycloudflare\.com/i);
+          if (match) {
+            settled = true;
+            clearTimeout(timeout);
+            tunnelSlug = match[1];
+            tunnelUrl = `https://${tunnelSlug}.trycloudflare.com`;
+            resolve({ ok: true, url: tunnelUrl, slug: tunnelSlug });
+          }
+        };
 
-      child.on('error', (err) => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timeout);
-          stopTunnel();
-          reject(new Error(`Falha ao iniciar cloudflared: ${err.message}`));
-        }
+        child.stdout.on('data', handleChunk);
+        child.stderr.on('data', handleChunk);
+
+        child.on('error', (err) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timeout);
+            stopTunnel();
+            reject(new Error(`Falha ao iniciar cloudflared: ${err.message}`));
+          }
+        });
+
+        child.on('exit', (code) => {
+          if (tunnelProcess === child) {
+            tunnelProcess = null;
+            tunnelUrl = null;
+            tunnelSlug = null;
+            tunnelStartPromise = null;
+          }
+          if (!settled) {
+            settled = true;
+            clearTimeout(timeout);
+            reject(new Error(`cloudflared encerrou inesperadamente (código ${code ?? 'desconhecido'}).`));
+          }
+        });
       });
-
-      child.on('exit', (code) => {
-        if (tunnelProcess === child) {
-          tunnelProcess = null;
-          tunnelUrl = null;
-          tunnelSlug = null;
-          tunnelStartPromise = null;
-        }
-        if (!settled) {
-          settled = true;
-          clearTimeout(timeout);
-          reject(new Error(`cloudflared encerrou inesperadamente (código ${code ?? 'desconhecido'}).`));
-        }
-      });
-    });
+    })();
 
     try {
       return await tunnelStartPromise;
@@ -846,9 +849,10 @@ const isDirectEntry =
 
 if (isDirectEntry) {
   const port = Number(process.env.PORT) || 3000;
-  startVitoServer({ port, host: '127.0.0.1' })
+  const host = process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1');
+  startVitoServer({ port, host })
     .then((srv) => {
-      console.log(`Vito Chess rodando localmente em http://127.0.0.1:${srv.port}`);
+      console.log(`Vito Chess rodando em http://${host}:${srv.port}`);
     })
     .catch((err) => {
       console.error('Erro ao iniciar Vito Chess:', err);
