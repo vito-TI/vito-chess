@@ -1,0 +1,61 @@
+{
+  "name": "vito-chess",
+  "productName": "Vito Chess",
+  "version": "1.0.0",
+  "description": "Aplicativo desktop de xadrez online com IP oculto, salas privadas e espectadores",
+  "type": "module",
+  "main": "electron-main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "start:server": "node server.js",
+    "build:exe": "electron-builder --win portable",
+    "build:setup": "electron-builder --win nsis",
+    "share:setup": "node share-setup.mjs"
+  },
+  "dependencies": {
+    "chess.js": "^1.0.0",
+    "cloudflared": "^0.9.0",
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
+    "socket.io-client": "^4.8.1"
+  },
+  "build": {
+    "appId": "com.vitochess.app",
+    "productName": "Vito Chess",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron-main.mjs",
+      "server.js",
+      "public/**/*",
+      "package.json",
+      "node_modules/**/*"
+    ],
+    "asarUnpack": [
+      "node_modules/cloudflared/bin/**"
+    ],
+    "win": {
+      "target": [
+        "portable",
+        "nsis"
+      ],
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "Vito Chess.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Vito Chess",
+      "artifactName": "Vito Chess Setup.exe"
+    }
+  }
+}

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vito Chess</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="bg-layer" class="bg-layer" aria-hidden="true"></div>
+  <button id="theme-cycle-btn" type="button" class="theme-cycle-btn" title="Trocar papel de parede">
+    Fundo: Ulquiorra I
+  </button>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- LOBBY -->
+  <main id="lobby-view" class="lobby-container">
+    <header class="lobby-header">
+      <div class="brand-badge">♔</div>
+      <h1>Vito Chess</h1>
+      <p>Jogue xadrez online com amigos e espectadores em tempo real.</p>
+    </header>
+
+    <section class="card nickname-card">
+      <label for="nickname-input" class="field-label">Seu apelido</label>
+      <input
+        id="nickname-input"
+        type="text"
+        maxlength="24"
+        placeholder="Ex: Vito"
+        autocomplete="nickname"
+      />
+    </section>
+
+    <div class="lobby-grid">
+      <!-- Criar Sala -->
+      <section class="card">
+        <h2>Criar Nova Sala</h2>
+
+        <div class="form-group">
+          <span class="field-label">Suas peças</span>
+          <div id="create-color-group" class="segmented-control">
+            <button type="button" class="seg-btn active" data-value="random">Aleatório</button>
+            <button type="button" class="seg-btn" data-value="w">Brancas</button>
+            <button type="button" class="seg-btn" data-value="b">Pretas</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="create-time-select" class="field-label">Controle de tempo</label>
+          <select id="create-time-select" class="select-input">
+            <option value="unlimited">Sem limite de tempo</option>
+            <option value="3+2">3 + 2 (Blitz)</option>
+            <option value="5+0" selected>5 + 0 (Blitz)</option>
+            <option value="10+0">10 + 0 (Rápida)</option>
+            <option value="15+10">15 + 10 (Clássica)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="create-password-input" class="field-label">Senha da sala (opcional)</label>
+          <input
+            id="create-password-input"
+            type="password"
+            maxlength="32"
+            placeholder="Deixe vazio para sala aberta"
+            autocomplete="new-password"
+          />
+        </div>
+
+        <div class="create-actions">
+          <button id="create-online-btn" type="button" class="btn btn-primary btn-full">
+            Criar Sala Online
+          </button>
+          <button id="create-local-btn" type="button" class="btn btn-secondary btn-sm btn-full">
+            Criar Sala Local
+          </button>
+        </div>
+      </section>
+
+      <!-- Entrar em Sala -->
+      <section class="card">
+        <h2>Entrar em uma Sala</h2>
+
+        <div class="form-group">
+          <label for="join-invite-input" class="field-label">Código de convite ou link</label>
+          <input
+            id="join-invite-input"
+            type="text"
+            placeholder="Ex: codigo#A7K9P2 ou A7K9P2"
+            autocomplete="off"
+          />
+          <span class="field-hint">Cole o código de convite enviado pelo seu amigo (ou apenas 6 letras para sala local).</span>
+        </div>
+
+        <div class="form-group">
+          <label for="join-password-input" class="field-label">Senha da sala (se tiver)</label>
+          <input
+            id="join-password-input"
+            type="password"
+            maxlength="32"
+            placeholder="Opcional"
+            autocomplete="current-password"
+          />
+        </div>
+
+        <div class="join-actions">
+          <button id="join-play-btn" type="button" class="btn btn-primary btn-full">
+            Entrar para Jogar
+          </button>
+          <button id="join-spectate-btn" type="button" class="btn btn-secondary btn-full">
+            Assistir como Espectador
+          </button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ROOM -->
+  <div id="room-view" class="room-container hidden">
+    <header class="room-topbar">
+      <div class="topbar-left">
+        <div class="room-pill">
+          <span class="pill-label">Sala</span>
+          <strong id="room-code-display">------</strong>
+        </div>
+        <span id="privacy-badge" class="privacy-badge">Local</span>
+        <span id="role-badge" class="role-badge">Conectando...</span>
+        <span id="time-badge" class="time-badge hidden"></span>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="copy-play-link-btn" type="button" class="btn btn-sm btn-primary">
+          Copiar Convite (Jogar)
+        </button>
+        <button id="copy-spec-link-btn" type="button" class="btn btn-sm btn-secondary">
+          Convite Espectador
+        </button>
+        <button id="copy-web-link-btn" type="button" class="btn btn-sm btn-secondary hidden">
+          Link Web
+        </button>
+        <button id="flip-board-btn" type="button" class="btn btn-sm btn-secondary">
+          Girar Tabuleiro
+        </button>
+        <button id="sound-toggle-btn" type="button" class="btn btn-sm btn-secondary">
+          Som: Ligado
+        </button>
+        <button id="leave-room-btn" type="button" class="btn btn-sm btn-danger-outline">
+          Sair
+        </button>
+      </div>
+    </header>
+
+    <div class="room-layout">
+      <!-- Board Column -->
+      <section class="board-column">
+        <div id="status-banner" class="status-banner hidden"></div>
+
+        <!-- Top Player Bar -->
+        <div id="top-player-bar" class="player-bar">
+          <div class="player-info">
+            <span class="conn-dot"></span>
+            <span class="player-color-chip"></span>
+            <span class="player-name">Aguardando...</span>
+            <span class="turn-pill hidden">Sua vez</span>
+          </div>
+          <div class="player-meta">
+            <div class="captured-list"></div>
+            <span class="material-diff"></span>
+            <div id="top-clock" class="clock hidden">00:00</div>
+          </div>
+        </div>
+
+        <!-- Chessboard -->
+        <div class="board-shell">
+          <div id="board" class="board" aria-label="Tabuleiro de xadrez"></div>
+        </div>
+
+        <!-- Bottom Player Bar -->
+        <div id="bottom-player-bar" class="player-bar">
+          <div class="player-info">
+            <span class="conn-dot"></span>
+            <span class="player-color-chip"></span>
+            <span class="player-name">Aguardando...</span>
+            <span class="turn-pill hidden">Sua vez</span>
+          </div>
+          <div class="player-meta">
+            <div class="captured-list"></div>
+            <span class="material-diff"></span>
+            <div id="bottom-clock" class="clock hidden">00:00</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Side Column -->
+      <aside class="side-column">
+        <section id="controls-card" class="card side-card controls-card">
+          <div class="controls-row">
+            <button id="draw-btn" type="button" class="btn btn-secondary btn-sm">
+              Pedir Empate
+            </button>
+            <button id="resign-btn" type="button" class="btn btn-danger-outline btn-sm">
+              Desistir
+            </button>
+            <button id="rematch-btn" type="button" class="btn btn-primary btn-sm hidden">
+              Pedir Revanche
+            </button>
+          </div>
+        </section>
+
+        <section class="card side-card moves-card">
+          <div class="side-card-header">
+            <h3>Lances</h3>
+            <span id="move-count-badge" class="count-badge">0</span>
+          </div>
+          <div id="moves-list" class="moves-list">
+            <p class="empty-hint">Nenhum lance ainda.</p>
+          </div>
+        </section>
+
+        <section class="card side-card spectators-card">
+          <div class="side-card-header">
+            <h3>Espectadores</h3>
+            <span id="spectator-count" class="count-badge">0</span>
+          </div>
+          <ul id="spectators-list" class="spectators-list">
+            <li class="empty-hint">Nenhum espectador na sala.</li>
+          </ul>
+        </section>
+
+        <section class="card side-card chat-card">
+          <div class="side-card-header">
+            <h3>Chat da Sala</h3>
+          </div>
+          <div id="chat-messages" class="chat-messages">
+            <p class="empty-hint">Converse com os jogadores e espectadores.</p>
+          </div>
+          <form id="chat-form" class="chat-form">
+            <input
+              id="chat-input"
+              type="text"
+              maxlength="300"
+              placeholder="Escreva uma mensagem..."
+              autocomplete="off"
+            />
+            <button type="submit" class="btn btn-primary btn-sm">Enviar</button>
+          </form>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Promotion Modal -->
+  <div id="promotion-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Escolha a peça de promoção">
+    <div class="modal-card">
+      <h3>Promover peão para:</h3>
+      <div id="promotion-options" class="promotion-options"></div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="pieces.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
