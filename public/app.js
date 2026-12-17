@@ -51,6 +51,9 @@
   let lastClockSyncAt = Date.now();
   let audioCtx = null;
 
+  // Detect native Capacitor mobile app (Android)
+  const isNativeMobile = Boolean(window.Capacitor?.isNativePlatform?.());
+
   // Detect if opened via web link on a trycloudflare tunnel
   if (window.location.hostname.endsWith('.trycloudflare.com')) {
     activeTunnelSlug = window.location.hostname.replace('.trycloudflare.com', '');
@@ -60,6 +63,8 @@
   const bgLayer = document.getElementById('bg-layer');
   const themeCycleBtn = document.getElementById('theme-cycle-btn');
   const lobbyView = document.getElementById('lobby-view');
+  const lobbyGrid = document.getElementById('lobby-grid');
+  const createRoomCard = document.getElementById('create-room-card');
   const roomView = document.getElementById('room-view');
   const nicknameInput = document.getElementById('nickname-input');
   const colorGroup = document.getElementById('create-color-group');
@@ -68,6 +73,7 @@
   const createOnlineBtn = document.getElementById('create-online-btn');
   const createLocalBtn = document.getElementById('create-local-btn');
   const joinInviteInput = document.getElementById('join-invite-input');
+  const joinInviteHint = document.getElementById('join-invite-hint');
   const joinPasswordInput = document.getElementById('join-password-input');
   const joinPlayBtn = document.getElementById('join-play-btn');
   const joinSpectateBtn = document.getElementById('join-spectate-btn');
@@ -449,7 +455,15 @@
       activeTunnelSlug = window.location.hostname.endsWith('.trycloudflare.com')
         ? window.location.hostname.replace('.trycloudflare.com', '')
         : null;
-      connectToServer(window.location.origin).catch(() => {});
+      if (isNativeMobile) {
+        if (socket) {
+          socket.removeAllListeners();
+          socket.disconnect();
+          socket = null;
+        }
+      } else {
+        connectToServer(window.location.origin).catch(() => {});
+      }
     }
   }
 
@@ -522,6 +536,12 @@
       return;
     }
 
+    if (isNativeMobile && parsed.origin === window.location.origin) {
+      showToast('No celular, cole o código completo enviado pelo PC (ex: codigo#A7K9P2).', 'error');
+      joinInviteInput.focus();
+      return;
+    }
+
     const asSpectator = forceSpectator || parsed.spectator;
     const fallback = asSpectator ? 'Espectador' : 'Jogador';
     const name = saveName(nicknameInput.value.trim() || fallback);
@@ -549,7 +569,7 @@
 
           if (!res?.ok) {
             showToast(res?.error || 'Não foi possível entrar na sala.', 'error');
-            if (parsed.origin !== window.location.origin) {
+            if (!isNativeMobile && parsed.origin !== window.location.origin) {
               connectToServer(window.location.origin).catch(() => {});
             }
             return;
@@ -565,7 +585,7 @@
       joinPlayBtn.disabled = false;
       joinSpectateBtn.disabled = false;
       showToast(err?.message || 'Falha ao conectar na sala.', 'error');
-      if (parsed.origin !== window.location.origin) {
+      if (!isNativeMobile && parsed.origin !== window.location.origin) {
         connectToServer(window.location.origin).catch(() => {});
       }
     }
@@ -1255,6 +1275,15 @@
   });
 
   // Initialization
+  if (isNativeMobile) {
+    createRoomCard?.classList.add('hidden');
+    lobbyGrid?.classList.add('mobile-lobby');
+    if (joinInviteHint) {
+      joinInviteHint.textContent =
+        'Cole o código de convite enviado pelo PC (ex: codigo#A7K9P2 ou codigo#A7K9P2:spec).';
+    }
+  }
+
   applyBackgroundTheme(localStorage.getItem(STORAGE_BG_KEY) || BG_THEMES[0].id);
   updateSoundButton();
   const savedName = localStorage.getItem(STORAGE_NAME_KEY);
@@ -1262,7 +1291,9 @@
     nicknameInput.value = savedName;
   }
 
-  connectToServer(window.location.origin).catch(() => {});
+  if (!isNativeMobile) {
+    connectToServer(window.location.origin).catch(() => {});
+  }
 
   const params = new URLSearchParams(window.location.search);
   const urlCode = params.get('sala');

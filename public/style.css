@@ -252,6 +252,13 @@ input[type="password"]:focus,
   gap: 20px;
 }
 
+.lobby-grid.mobile-lobby {
+  grid-template-columns: 1fr;
+  max-width: 480px;
+  width: 100%;
+  margin: 0 auto;
+}
+
 .lobby-grid .card h2 {
   font-size: 1.15rem;
   margin-bottom: 16px;

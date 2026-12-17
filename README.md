@@ -1,18 +1,22 @@
 # Vito Chess
 
-Aplicativo desktop de xadrez online para jogar contra amigos e convidar espectadores em tempo real, direto pelo próprio programa.
+Aplicativo de xadrez online para jogar contra amigos (PC e Android) e convidar espectadores em tempo real.
 
 ## Como instalar
 
-1. Baixe o instalador para Windows:
-   **[Baixar Vito-Chess-Setup.exe](https://github.com/vito-TI/vito-chess/releases/download/v1.0.0/Vito-Chess-Setup.exe)**
-2. Abra o arquivo baixado e siga as etapas da instalação (ele cria atalho na Área de Trabalho e no Menu Iniciar).
-3. Abra o **Vito Chess**, digite seu apelido e clique em **Criar Sala Online** ou cole o código de convite de um amigo para entrar.
+- **Windows (PC):**
+  1. Baixe **[Vito-Chess-Setup.exe](https://github.com/vito-TI/vito-chess/releases/download/v1.0.0/Vito-Chess-Setup.exe)**
+  2. Abra o instalador e siga as etapas (cria atalho na Área de Trabalho e Menu Iniciar).
+
+- **Android (Celular):**
+  1. Baixe **[Vito-Chess.apk](https://github.com/vito-TI/vito-chess/releases/download/v1.0.0/Vito-Chess.apk)**
+  2. Abra o arquivo `.apk` no celular e permita a instalação de fontes desconhecidas se solicitado.
+  3. No celular, cole o código de convite criado no PC (ou link da sala) para jogar ou assistir.
 
 ## O que tem no aplicativo
 
-- **Partidas online em tempo real**: crie uma sala e mande o código de convite para um amigo jogar contra você (ou um link web para quem estiver no navegador).
-- **Modo Espectador**: qualquer quantidade de amigos pode entrar na sala só para assistir à partida ao vivo.
+- **PC ↔ Android em tempo real**: crie a sala no PC e mande o código de convite para amigos no PC ou no Android jogarem contra você.
+- **Modo Espectador**: qualquer quantidade de amigos (no PC ou celular) pode entrar na sala só para assistir à partida ao vivo.
 - **Senha opcional por sala**: proteja sua sala com senha quando quiser jogar apenas com convidados.
 - **Regras oficiais completas**: roque, *en passant*, promoção de peão, xeque-mate, afogamento e empates oficiais.
 - **Controles de tempo**: Sem limite, `3+2`, `5+0`, `10+0` e `15+10`.

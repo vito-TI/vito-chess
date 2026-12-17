@@ -3,3 +3,8 @@ dist/
 build/
 *.log
 .DS_Store
+android/app/build/
+android/.gradle/
+android/build/
+android/local.properties
+*.apk

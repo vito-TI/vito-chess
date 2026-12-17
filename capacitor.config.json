@@ -1,0 +1,11 @@
+{
+  "appId": "com.vitochess.app",
+  "appName": "Vito Chess",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#050505"
+  }
+}
