@@ -34,10 +34,13 @@
 
   const playerToken = getOrCreateToken();
 
+  const CLOUD_SERVER_URL = 'https://vito-chess.onrender.com';
+
   // State
   let socket = null;
   let activeServerOrigin = window.location.origin;
   let activeTunnelSlug = null;
+  let isCloudRoom = false;
   let selectedColorPref = 'random';
   let currentRoomCode = null;
   let currentRoomPassword = '';
@@ -218,6 +221,15 @@
 
   function copyInvite(asSpectator) {
     if (!currentRoomCode) return;
+    if (isCloudRoom) {
+      const code = asSpectator ? `${currentRoomCode}:spec` : currentRoomCode;
+      copyText(
+        code,
+        asSpectator ? 'Convite de espectador copiado!' : 'Código da sala copiado!'
+      );
+      return;
+    }
+
     if (activeTunnelSlug) {
       const code = asSpectator
         ? `${activeTunnelSlug}#${currentRoomCode}:spec`
@@ -233,9 +245,17 @@
   }
 
   function copyWebLink() {
-    if (!currentRoomCode || !activeTunnelSlug) return;
-    const url = `https://${activeTunnelSlug}.trycloudflare.com/?sala=${currentRoomCode}`;
-    copyText(url, 'Link web copiado!');
+    if (!currentRoomCode) return;
+    if (isCloudRoom) {
+      copyText(`${CLOUD_SERVER_URL}/?sala=${currentRoomCode}`, 'Link web copiado!');
+      return;
+    }
+    if (activeTunnelSlug) {
+      copyText(
+        `https://${activeTunnelSlug}.trycloudflare.com/?sala=${currentRoomCode}`,
+        'Link web copiado!'
+      );
+    }
   }
 
   function updateUrlParams(code, role) {
@@ -336,9 +356,9 @@
       const timeout = setTimeout(() => {
         if (!settled) {
           settled = true;
-          reject(new Error('Tempo esgotado ao conectar no servidor do amigo.'));
+          reject(new Error('Tempo esgotado ao conectar no servidor.'));
         }
-      }, 12000);
+      }, 60000);
 
       newSocket.once('connect', () => {
         if (!settled) {
@@ -362,7 +382,7 @@
     const trimmed = (raw || '').trim();
     if (!trimmed) return null;
 
-    // 1. Full URL (https://slug.trycloudflare.com/?sala=CODE)
+    // 1. Full URL (https://vito-chess.onrender.com/?sala=CODE or tunnel URL)
     if (/^https?:\/\//i.test(trimmed)) {
       try {
         const parsedUrl = new URL(trimmed);
@@ -376,32 +396,44 @@
           slug,
           code,
           spectator: spec,
+          isCloud: parsedUrl.origin === CLOUD_SERVER_URL,
         };
       } catch {
         return null;
       }
     }
 
-    // 2. Invite format: slug#CODE or slug#CODE:spec
+    // 2. Invite format: local#CODE, slug#CODE, or ...:spec
     const hashIdx = trimmed.indexOf('#');
     if (hashIdx > 0) {
-      const slug = trimmed.slice(0, hashIdx).trim().toLowerCase();
+      const prefix = trimmed.slice(0, hashIdx).trim().toLowerCase();
       const right = trimmed.slice(hashIdx + 1).trim();
       const [codePart, flagPart] = right.split(':');
       const code = (codePart || '').trim().toUpperCase();
-      if (!/^[a-z0-9-]+$/i.test(slug) || code.length < 4) {
+      if (!/^[a-z0-9-]+$/i.test(prefix) || code.length < 4) {
         return null;
       }
+      if (prefix === 'local') {
+        return {
+          origin: window.location.origin,
+          slug: null,
+          code,
+          spectator: (flagPart || '').toLowerCase() === 'spec',
+          isCloud: false,
+        };
+      }
       return {
-        origin: `https://${slug}.trycloudflare.com`,
-        slug,
+        origin: `https://${prefix}.trycloudflare.com`,
+        slug: prefix,
         code,
         spectator: (flagPart || '').toLowerCase() === 'spec',
+        isCloud: false,
       };
     }
 
-    // 3. Local 6-char room code
-    const code = trimmed.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    // 3. Plain 6-char room code (or CODE:spec) -> connect to Render cloud server
+    const [rawCodePart, rawFlagPart] = trimmed.split(':');
+    const code = (rawCodePart || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code.length < 4) return null;
 
     const currentSlug = window.location.hostname.endsWith('.trycloudflare.com')
@@ -409,10 +441,11 @@
       : null;
 
     return {
-      origin: window.location.origin,
+      origin: currentSlug ? window.location.origin : CLOUD_SERVER_URL,
       slug: currentSlug,
       code,
-      spectator: false,
+      spectator: (rawFlagPart || '').toLowerCase() === 'spec',
+      isCloud: !currentSlug,
     };
   }
 
@@ -455,6 +488,7 @@
       activeTunnelSlug = window.location.hostname.endsWith('.trycloudflare.com')
         ? window.location.hostname.replace('.trycloudflare.com', '')
         : null;
+      isCloudRoom = false;
       if (isNativeMobile) {
         if (socket) {
           socket.removeAllListeners();
@@ -464,6 +498,8 @@
       } else {
         connectToServer(window.location.origin).catch(() => {});
       }
+    } else {
+      isCloudRoom = false;
     }
   }
 
@@ -473,31 +509,24 @@
     createOnlineBtn.textContent = onlineLabel;
   }
 
-  async function createRoom(useOnlineTunnel) {
+  async function createRoom(useOnlineCloud) {
     const rawName = nicknameInput.value.trim();
     const name = saveName(rawName || 'Jogador 1');
     const password = (createPasswordInput.value || '').trim().slice(0, 32);
 
     setCreateButtonsBusy(
       true,
-      useOnlineTunnel ? 'Conectando...' : 'Criando sala local...'
+      useOnlineCloud ? 'Conectando ao servidor...' : 'Criando sala local...'
     );
 
     try {
-      if (useOnlineTunnel) {
-        const res = await fetch('/api/tunnel/start', { method: 'POST' });
-        const data = await res.json();
-        if (!res.ok || !data?.ok || !data?.slug) {
-          throw new Error(data?.error || 'Não foi possível criar a sala online.');
-        }
-        activeTunnelSlug = data.slug;
-      } else {
-        activeTunnelSlug = window.location.hostname.endsWith('.trycloudflare.com')
-          ? window.location.hostname.replace('.trycloudflare.com', '')
-          : null;
-      }
+      const targetOrigin = useOnlineCloud ? CLOUD_SERVER_URL : window.location.origin;
+      activeTunnelSlug = window.location.hostname.endsWith('.trycloudflare.com')
+        ? window.location.hostname.replace('.trycloudflare.com', '')
+        : null;
+      isCloudRoom = Boolean(useOnlineCloud);
 
-      const sock = await connectToServer(window.location.origin);
+      const sock = await connectToServer(targetOrigin);
 
       sock.emit(
         'create_room',
@@ -515,8 +544,8 @@
             return;
           }
           enterRoom(res.code, res.role, res.state, password);
-          if (activeTunnelSlug) {
-            showToast('Sala online criada! Copie o convite acima.', 'success');
+          if (isCloudRoom) {
+            showToast('Sala online criada! Envie o código acima para seu amigo.', 'success');
           } else {
             showToast(`Sala local ${res.code} criada!`, 'success');
           }
@@ -524,6 +553,7 @@
       );
     } catch (err) {
       setCreateButtonsBusy(false);
+      isCloudRoom = false;
       showToast(err?.message || 'Erro ao criar sala.', 'error');
     }
   }
@@ -532,12 +562,6 @@
     const parsed = parseInviteInput(rawInput);
     if (!parsed) {
       showToast('Código ou link de convite inválido.', 'error');
-      joinInviteInput.focus();
-      return;
-    }
-
-    if (isNativeMobile && parsed.origin === window.location.origin) {
-      showToast('No celular, cole o código completo enviado pelo PC (ex: codigo#A7K9P2).', 'error');
       joinInviteInput.focus();
       return;
     }
@@ -553,6 +577,7 @@
     try {
       const sock = await connectToServer(parsed.origin);
       activeTunnelSlug = parsed.slug;
+      isCloudRoom = Boolean(parsed.isCloud);
 
       sock.emit(
         'join_room',
@@ -712,7 +737,7 @@
   function renderTopBar() {
     roomCodeDisplay.textContent = roomState.code;
 
-    if (activeTunnelSlug) {
+    if (isCloudRoom || activeTunnelSlug) {
       privacyBadge.textContent = 'Online';
       privacyBadge.className = 'privacy-badge online-active';
       copyWebLinkBtn.classList.remove('hidden');
@@ -749,7 +774,9 @@
     if (roomState.status === 'waiting') {
       statusBanner.classList.add('waiting');
       const text = document.createElement('span');
-      if (activeTunnelSlug) {
+      if (isCloudRoom) {
+        text.textContent = `Aguardando outro jogador... Código da sala: ${roomState.code}`;
+      } else if (activeTunnelSlug) {
         const inviteCode = `${activeTunnelSlug}#${roomState.code}`;
         text.textContent = `Aguardando outro jogador... Convite: ${inviteCode}`;
       } else {
@@ -1276,12 +1303,7 @@
 
   // Initialization
   if (isNativeMobile) {
-    createRoomCard?.classList.add('hidden');
-    lobbyGrid?.classList.add('mobile-lobby');
-    if (joinInviteHint) {
-      joinInviteHint.textContent =
-        'Cole o código de convite enviado pelo PC (ex: codigo#A7K9P2 ou codigo#A7K9P2:spec).';
-    }
+    createLocalBtn?.classList.add('hidden');
   }
 
   applyBackgroundTheme(localStorage.getItem(STORAGE_BG_KEY) || BG_THEMES[0].id);
