@@ -1,8 +1,16 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, session } from 'electron';
 import { startVitoServer } from './server.js';
 
 let vitoServer = null;
 let mainWindow = null;
+
+function isAllowedMicOrigin(originOrUrl) {
+  if (!originOrUrl) return false;
+  return (
+    originOrUrl.startsWith('http://127.0.0.1:') ||
+    originOrUrl.startsWith('http://localhost:')
+  );
+}
 
 async function createWindow() {
   if (!vitoServer) {
@@ -11,6 +19,22 @@ async function createWindow() {
       host: '127.0.0.1',
     });
   }
+
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
+    if ((permission === 'media' || permission === 'microphone') && isAllowedMicOrigin(requestingOrigin)) {
+      return true;
+    }
+    return false;
+  });
+
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    const url = webContents?.getURL?.() || '';
+    if ((permission === 'media' || permission === 'microphone') && isAllowedMicOrigin(url)) {
+      callback(true);
+      return;
+    }
+    callback(false);
+  });
 
   mainWindow = new BrowserWindow({
     title: 'Vito Chess',

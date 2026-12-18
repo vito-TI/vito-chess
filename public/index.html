@@ -228,6 +228,27 @@
           </ul>
         </section>
 
+        <section class="card side-card voice-card">
+          <div class="side-card-header">
+            <h3>Chat de Voz</h3>
+            <span id="voice-count" class="count-badge">0</span>
+          </div>
+          <div class="voice-controls">
+            <button id="voice-join-btn" type="button" class="btn btn-primary btn-sm">
+              Entrar na Voz
+            </button>
+            <button id="voice-mute-btn" type="button" class="btn btn-secondary btn-sm hidden">
+              Mutar Mic
+            </button>
+            <button id="voice-deafen-btn" type="button" class="btn btn-secondary btn-sm hidden">
+              Silenciar Áudio
+            </button>
+          </div>
+          <ul id="voice-users-list" class="voice-users-list">
+            <li class="empty-hint">Ninguém no chat de voz.</li>
+          </ul>
+        </section>
+
         <section class="card side-card chat-card">
           <div class="side-card-header">
             <h3>Chat da Sala</h3>
@@ -260,6 +281,7 @@
 
   <script src="vendor/socket.io.min.js"></script>
   <script src="pieces.js"></script>
+  <script src="voice.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

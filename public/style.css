@@ -806,6 +806,51 @@ input[type="password"]:focus,
   color: var(--text);
 }
 
+.voice-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.voice-controls .btn {
+  flex: 1 1 auto;
+}
+
+.voice-users-list {
+  list-style: none;
+  max-height: 110px;
+  overflow-y: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.voice-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(9, 9, 11, 0.9);
+  border: 1px solid var(--border);
+  color: var(--text);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+}
+
+.voice-chip.speaking {
+  border-color: #ffffff;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.voice-chip.muted {
+  opacity: 0.55;
+  color: var(--text-muted);
+}
+
 .chat-messages {
   height: 200px;
   overflow-y: auto;

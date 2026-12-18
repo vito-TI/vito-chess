@@ -22,6 +22,7 @@ Aplicativo de xadrez online para jogar contra amigos (PC e Android) e convidar e
 - **Senha opcional por sala**: proteja sua sala com senha quando quiser jogar apenas com convidados.
 - **Regras oficiais completas**: roque, *en passant*, promoção de peão, xeque-mate, afogamento e empates oficiais.
 - **Controles de tempo**: Sem limite, `3+2`, `5+0`, `10+0` e `15+10`.
+- **Chat de voz em tempo real (PC, Android e Navegador)**: entre no chat de voz da sala com jogadores e espectadores, com opção de mutar microfone e silenciar áudio.
 - **Chat da sala e histórico de lances**: acompanhe os lances, peças capturadas e converse com jogadores e espectadores.
 - **Pedido de empate, desistência e revanche**: troque as cores automaticamente para a próxima partida.
 - **Tema Preto e Branco + Ulquiorra**: tabuleiro monocromático com seletor de papel de parede no topo (`Ulquiorra I`, `Ulquiorra II`, `Ulquiorra III` e `Preto Puro`).

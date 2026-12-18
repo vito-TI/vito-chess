@@ -53,6 +53,11 @@
   let soundEnabled = localStorage.getItem(STORAGE_SOUND_KEY) !== 'false';
   let lastClockSyncAt = Date.now();
   let audioCtx = null;
+  let inVoice = false;
+  let voiceMuted = false;
+  let voiceDeafened = false;
+  const speakingPeers = new Set();
+  const speakingTimeouts = new Map();
 
   // Detect native Capacitor mobile app (Android)
   const isNativeMobile = Boolean(window.Capacitor?.isNativePlatform?.());
@@ -108,6 +113,11 @@
   const moveCountBadge = document.getElementById('move-count-badge');
   const spectatorCountEl = document.getElementById('spectator-count');
   const spectatorsListEl = document.getElementById('spectators-list');
+  const voiceCountEl = document.getElementById('voice-count');
+  const voiceJoinBtn = document.getElementById('voice-join-btn');
+  const voiceMuteBtn = document.getElementById('voice-mute-btn');
+  const voiceDeafenBtn = document.getElementById('voice-deafen-btn');
+  const voiceUsersListEl = document.getElementById('voice-users-list');
   const chatMessagesEl = document.getElementById('chat-messages');
   const chatForm = document.getElementById('chat-form');
   const chatInput = document.getElementById('chat-input');
@@ -307,6 +317,14 @@
       playSound(type);
     });
 
+    sock.on('voice_audio', ({ from, audio, sampleRate }) => {
+      if (!currentRoomCode || !window.VitoVoice) return;
+      window.VitoVoice.playChunk(from, audio, sampleRate || 16000);
+      if (from) {
+        setPeerSpeaking(from, true, 350);
+      }
+    });
+
     sock.on('connect', () => {
       if (currentRoomCode) {
         const name = getSavedName() || (myRole === 'spectator' ? 'Espectador' : 'Jogador');
@@ -325,6 +343,13 @@
               roomState = res.state;
               lastClockSyncAt = Date.now();
               renderAll();
+              if (inVoice) {
+                sock.emit('voice_join', { code: currentRoomCode }, () => {
+                  if (voiceMuted) {
+                    sock.emit('voice_mute', { code: currentRoomCode, muted: true });
+                  }
+                });
+              }
             }
           }
         );
@@ -468,6 +493,9 @@
   }
 
   async function exitToLobby() {
+    leaveVoice(false);
+    window.VitoVoice?.stopAll();
+
     if (currentRoomCode && socket?.connected) {
       socket.emit('leave_room', { code: currentRoomCode });
     }
@@ -732,6 +760,7 @@
     renderControls();
     renderMoves();
     renderSpectators();
+    renderVoiceUsers();
   }
 
   function renderTopBar() {
@@ -1162,6 +1191,150 @@
     }
   }
 
+  function updateVoiceControlsUI() {
+    if (!voiceJoinBtn) return;
+    if (inVoice) {
+      voiceJoinBtn.textContent = 'Sair da Voz';
+      voiceJoinBtn.className = 'btn btn-danger-outline btn-sm';
+      voiceMuteBtn.classList.remove('hidden');
+      voiceDeafenBtn.classList.remove('hidden');
+      voiceMuteBtn.textContent = voiceMuted ? 'Desmutar Mic' : 'Mutar Mic';
+      voiceDeafenBtn.textContent = voiceDeafened ? 'Ativar Áudio' : 'Silenciar Áudio';
+    } else {
+      voiceJoinBtn.textContent = 'Entrar na Voz';
+      voiceJoinBtn.className = 'btn btn-primary btn-sm';
+      voiceMuteBtn.classList.add('hidden');
+      voiceDeafenBtn.classList.add('hidden');
+    }
+  }
+
+  function setPeerSpeaking(peerId, active, autoClearMs = 0) {
+    const existingTimer = speakingTimeouts.get(peerId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      speakingTimeouts.delete(peerId);
+    }
+
+    let changed = false;
+    if (active) {
+      if (!speakingPeers.has(peerId)) {
+        speakingPeers.add(peerId);
+        changed = true;
+      }
+      if (autoClearMs > 0) {
+        const timer = setTimeout(() => {
+          speakingTimeouts.delete(peerId);
+          if (speakingPeers.delete(peerId)) {
+            renderVoiceUsers();
+          }
+        }, autoClearMs);
+        speakingTimeouts.set(peerId, timer);
+      }
+    } else if (speakingPeers.delete(peerId)) {
+      changed = true;
+    }
+
+    if (changed) {
+      renderVoiceUsers();
+    }
+  }
+
+  function renderVoiceUsers() {
+    if (!voiceUsersListEl || !voiceCountEl) return;
+    updateVoiceControlsUI();
+
+    const users = roomState?.voiceUsers || [];
+    voiceCountEl.textContent = String(users.length);
+    voiceUsersListEl.innerHTML = '';
+
+    if (users.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'empty-hint';
+      li.textContent = 'Ninguém no chat de voz.';
+      voiceUsersListEl.appendChild(li);
+      return;
+    }
+
+    for (const user of users) {
+      const li = document.createElement('li');
+      li.className = 'voice-chip';
+      if (user.muted) {
+        li.classList.add('muted');
+      } else if (speakingPeers.has(user.id)) {
+        li.classList.add('speaking');
+      }
+      const isMe = socket?.id && user.id === socket.id;
+      const micState = user.muted ? ' (Mudo)' : '';
+      li.textContent = `${user.name}${isMe ? ' (Você)' : ''}${micState}`;
+      voiceUsersListEl.appendChild(li);
+    }
+  }
+
+  async function joinVoice() {
+    if (!currentRoomCode || !socket?.connected || !window.VitoVoice) return;
+    voiceJoinBtn.disabled = true;
+    voiceJoinBtn.textContent = 'Conectando voz...';
+
+    try {
+      await window.VitoVoice.startCapture({
+        onChunk: (audio) => {
+          if (inVoice && !voiceMuted && socket?.connected && currentRoomCode) {
+            socket.volatile.emit('voice_audio', {
+              code: currentRoomCode,
+              audio,
+              sampleRate: 16000,
+            });
+          }
+        },
+        onSpeaking: (active) => {
+          if (socket?.id) {
+            setPeerSpeaking(socket.id, active);
+          }
+        },
+      });
+
+      socket.emit('voice_join', { code: currentRoomCode }, (res) => {
+        voiceJoinBtn.disabled = false;
+        if (!res?.ok) {
+          window.VitoVoice.stopCapture();
+          showToast(res?.error || 'Não foi possível entrar no chat de voz.', 'error');
+          updateVoiceControlsUI();
+          return;
+        }
+        inVoice = true;
+        voiceMuted = false;
+        voiceDeafened = false;
+        window.VitoVoice.setMuted(false);
+        window.VitoVoice.setDeafened(false);
+        renderVoiceUsers();
+      });
+    } catch (err) {
+      voiceJoinBtn.disabled = false;
+      inVoice = false;
+      window.VitoVoice.stopCapture();
+      updateVoiceControlsUI();
+      showToast(err?.message || 'Não foi possível acessar o microfone.', 'error');
+    }
+  }
+
+  function leaveVoice(notifyServer = true) {
+    if (notifyServer && currentRoomCode && socket?.connected && inVoice) {
+      socket.emit('voice_leave', { code: currentRoomCode });
+    }
+    inVoice = false;
+    voiceMuted = false;
+    voiceDeafened = false;
+    speakingPeers.clear();
+    for (const timer of speakingTimeouts.values()) {
+      clearTimeout(timer);
+    }
+    speakingTimeouts.clear();
+    window.VitoVoice?.setMuted(false);
+    window.VitoVoice?.setDeafened(false);
+    window.VitoVoice?.stopCapture();
+    renderVoiceUsers();
+  }
+
   function createChatMessageElement(msg) {
     const wrapper = document.createElement('div');
     wrapper.className = 'chat-msg';
@@ -1247,6 +1420,32 @@
   });
 
   leaveRoomBtn.addEventListener('click', exitToLobby);
+
+  voiceJoinBtn?.addEventListener('click', () => {
+    if (inVoice) {
+      leaveVoice(true);
+    } else {
+      joinVoice();
+    }
+  });
+
+  voiceMuteBtn?.addEventListener('click', () => {
+    if (!inVoice) return;
+    voiceMuted = !voiceMuted;
+    window.VitoVoice?.setMuted(voiceMuted);
+    if (voiceMuted && socket?.id) {
+      setPeerSpeaking(socket.id, false);
+    }
+    socket?.emit('voice_mute', { code: currentRoomCode, muted: voiceMuted });
+    updateVoiceControlsUI();
+  });
+
+  voiceDeafenBtn?.addEventListener('click', () => {
+    if (!inVoice) return;
+    voiceDeafened = !voiceDeafened;
+    window.VitoVoice?.setDeafened(voiceDeafened);
+    updateVoiceControlsUI();
+  });
 
   drawBtn.addEventListener('click', () => {
     socket?.emit('offer_draw', { code: currentRoomCode });

@@ -135,6 +135,12 @@ function buildRoomState(room) {
   const { captured, materialDiff } = computeCapturedAndMaterial(room.chess);
   const clocks = getLiveClocks(room);
   const spectators = [...room.spectators.values()].map((s) => ({ name: s.name }));
+  const voiceUsers = [...room.voiceUsers.entries()].map(([id, u]) => ({
+    id,
+    name: u.name,
+    role: u.role,
+    muted: u.muted,
+  }));
 
   return {
     code: room.code,
@@ -158,6 +164,7 @@ function buildRoomState(room) {
     },
     spectators,
     spectatorCount: spectators.length,
+    voiceUsers,
     status: room.status,
     result: room.result,
     drawOffer: room.drawOffer,
@@ -254,6 +261,10 @@ export async function startVitoServer({ port = 0, host = '127.0.0.1' } = {}) {
       room.players.b.socketId = null;
       changed = true;
     } else if (room.spectators.delete(socket.id)) {
+      changed = true;
+    }
+
+    if (room.voiceUsers.delete(socket.id)) {
       changed = true;
     }
 
@@ -436,6 +447,7 @@ export async function startVitoServer({ port = 0, host = '127.0.0.1' } = {}) {
         chess: new Chess(),
         players: { w: null, b: null },
         spectators: new Map(),
+        voiceUsers: new Map(),
         timeControl: tc,
         clocks: createInitialClocks(tc),
         status: 'waiting',
@@ -707,9 +719,13 @@ export async function startVitoServer({ port = 0, host = '127.0.0.1' } = {}) {
         room.status = room.players.w && room.players.b ? 'playing' : 'waiting';
 
         if (room.players.w?.socketId) {
+          const v = room.voiceUsers.get(room.players.w.socketId);
+          if (v) v.role = 'w';
           io.to(room.players.w.socketId).emit('role_assigned', { role: 'w' });
         }
         if (room.players.b?.socketId) {
+          const v = room.voiceUsers.get(room.players.b.socketId);
+          if (v) v.role = 'b';
           io.to(room.players.b.socketId).emit('role_assigned', { role: 'b' });
         }
       }
@@ -751,6 +767,85 @@ export async function startVitoServer({ port = 0, host = '127.0.0.1' } = {}) {
       room.lastActivity = Date.now();
 
       io.to(room.code).emit('chat_message', message);
+    });
+
+    socket.on('voice_join', (payload = {}, cb) => {
+      const code =
+        typeof payload.code === 'string' ? payload.code.trim().toUpperCase() : socket.data.roomCode;
+      const room = rooms.get(code);
+      if (!room) {
+        cb?.({ ok: false, error: 'Sala não encontrada.' });
+        return;
+      }
+
+      const role = getSocketRole(room, socket);
+      if (!role) {
+        cb?.({ ok: false, error: 'Você não está nesta sala.' });
+        return;
+      }
+
+      let name = 'Anônimo';
+      if (role === 'w' && room.players.w) name = room.players.w.name;
+      else if (role === 'b' && room.players.b) name = room.players.b.name;
+      else if (role === 'spectator') name = room.spectators.get(socket.id)?.name || 'Espectador';
+
+      room.voiceUsers.set(socket.id, {
+        name,
+        role,
+        muted: false,
+      });
+      room.lastActivity = Date.now();
+      broadcastRoomState(room);
+      cb?.({ ok: true });
+    });
+
+    socket.on('voice_leave', (payload = {}) => {
+      const code =
+        typeof payload.code === 'string' ? payload.code.trim().toUpperCase() : socket.data.roomCode;
+      const room = rooms.get(code);
+      if (!room) return;
+
+      if (room.voiceUsers.delete(socket.id)) {
+        room.lastActivity = Date.now();
+        broadcastRoomState(room);
+      }
+    });
+
+    socket.on('voice_mute', (payload = {}) => {
+      const code =
+        typeof payload.code === 'string' ? payload.code.trim().toUpperCase() : socket.data.roomCode;
+      const room = rooms.get(code);
+      if (!room) return;
+
+      const entry = room.voiceUsers.get(socket.id);
+      if (!entry) return;
+
+      entry.muted = Boolean(payload.muted);
+      room.lastActivity = Date.now();
+      broadcastRoomState(room);
+    });
+
+    socket.on('voice_audio', (payload = {}) => {
+      const code =
+        typeof payload.code === 'string' ? payload.code.trim().toUpperCase() : socket.data.roomCode;
+      const room = rooms.get(code);
+      if (!room) return;
+
+      const entry = room.voiceUsers.get(socket.id);
+      if (!entry || entry.muted) return;
+
+      const audio = payload.audio;
+      const isValidBinary = Buffer.isBuffer(audio) || audio instanceof Uint8Array;
+      if (!isValidBinary || audio.byteLength === 0 || audio.byteLength > 16384) {
+        return;
+      }
+
+      socket.to(room.code).volatile.emit('voice_audio', {
+        from: socket.id,
+        name: entry.name,
+        audio,
+        sampleRate: 16000,
+      });
     });
 
     socket.on('leave_room', () => {
